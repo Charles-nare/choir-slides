@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>여정 (손경민) - 원격 리모컨 (remote.html)</title>
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap');
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body {
+      margin: 0; padding: 14px;
+      background: #0f172a; color: #f8fafc;
+      font-family: 'Noto Sans KR', system-ui, -apple-system, sans-serif;
+      user-select: none;
+    }
+    .wrap { max-width: 520px; margin: 0 auto; display: flex; flex-direction: column; gap: 11px; }
+    .card {
+      background: #1e293b; border: 1px solid rgba(255,255,255,0.1);
+      border-radius: 13px; padding: 13px;
+    }
+    .connect-row { display: flex; gap: 8px; align-items: center; }
+    .code-input {
+      flex: 1; min-width: 0; padding: 10px 12px; border-radius: 9px;
+      border: 1px solid rgba(255,255,255,0.18); background: #0f172a;
+      color: #fde68a; font-size: 17px; font-weight: 700; letter-spacing: 0.14em;
+      text-align: center; text-transform: uppercase;
+    }
+    .conn-btn {
+      padding: 10px 16px; border-radius: 9px; border: 1px solid rgba(251,191,36,0.55);
+      background: rgba(217,119,6,0.3); color: #fef3c7; font-size: 13px; font-weight: 700; cursor: pointer;
+      white-space: nowrap;
+    }
+    .status-line { display: flex; align-items: center; gap: 7px; font-size: 12px; color: #cbd5e1; margin-top: 8px; }
+    .dot { width: 8px; height: 8px; border-radius: 9999px; background: #64748b; }
+    .dot.ok { background: #34d399; box-shadow: 0 0 8px #34d399; }
+    .dot.wait { background: #fbbf24; }
+    .meta { display: flex; justify-content: space-between; font-size: 12px; color: #fbbf24; margin-bottom: 5px; }
+    .lyric { font-size: 18px; font-weight: 700; line-height: 1.4; min-height: 50px; word-break: keep-all; }
+    .next { margin-top: 8px; padding-top: 7px; border-top: 1px solid rgba(255,255,255,0.1); font-size: 12px; color: #94a3b8; }
+    .pad {
+      width: 100%; padding: 30px 16px; border-radius: 14px;
+      border: 1px solid rgba(251,191,36,0.6);
+      background: linear-gradient(135deg, rgba(217,119,6,0.5), rgba(51,65,85,0.92));
+      color: #fef3c7; font-size: 20px; font-weight: 700; cursor: pointer;
+      transition: transform 0.08s ease;
+    }
+    .pad:active { transform: scale(0.98); }
+    .pad small { display: block; font-size: 11px; font-weight: 400; color: #fde68a; opacity: 0.9; margin-top: 4px; }
+    .grid4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 7px; }
+    button.btn {
+      padding: 11px 6px; border-radius: 9px; border: 1px solid rgba(255,255,255,0.14);
+      background: #0f172a; color: #f8fafc; font-size: 12px; font-weight: 500; cursor: pointer;
+    }
+    button.btn:hover { background: #334155; }
+    button.btn.active { background: rgba(217,119,6,0.35); border-color: rgba(251,191,36,0.65); color: #fef3c7; }
+    .row-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; font-size: 12px; color: #cbd5e1; }
+    .mono { font-family: monospace; color: #fcd34d; }
+    input[type=range] { width: 100%; accent-color: #fbbf24; cursor: pointer; }
+    .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 10px; }
+    .list { max-height: 240px; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; }
+    .item {
+      width: 100%; text-align: left; padding: 8px 10px; border-radius: 8px;
+      border: 1px solid transparent; background: transparent; color: #cbd5e1;
+      font-size: 12px; cursor: pointer; display: flex; gap: 8px;
+    }
+    .item:hover { background: rgba(255,255,255,0.06); }
+    .item.active { background: rgba(217,119,6,0.28); border-color: rgba(251,191,36,0.55); color: #fef3c7; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <!-- Connection Card -->
+    <div class="card">
+      <div class="connect-row">
+        <input id="code-input" class="code-input" type="text" maxlength="8" placeholder="stage 4자리 코드" inputmode="numeric" />
+        <button id="conn-btn" class="conn-btn" type="button">연결</button>
+      </div>
+      <div class="status-line">
+        <span class="dot" id="conn-dot"></span>
+        <span id="conn-text">stage.html 하단에 표시된 4자리 코드를 입력해 주세요</span>
+      </div>
+    </div>
+
+    <!-- Live Preview Card -->
+    <div class="card">
+      <div class="meta">
+        <span id="cur-meta">1 / 18 · 전주 (타이틀)</span>
+        <span id="cur-time">00:00~</span>
+      </div>
+      <div class="lyric" id="cur-lyric">여정 / 작사 · 작곡  손경민</div>
+      <div class="next" id="next-lyric">다음: 나의 눈가에 주름이 지고 / 눈물이 많아졌습니다</div>
+    </div>
+
+    <!-- Giant Touch/Click Pad -->
+    <button class="pad" id="next-btn" type="button">
+      터치 / 클릭 → 다음 가사 · 시작
+      <small>PC 단축키: Space · → · PageDown</small>
+    </button>
+
+    <div class="grid4">
+      <button class="btn" id="prev-btn" type="button">← 이전</button>
+      <button class="btn" id="reset-btn" type="button">처음으로</button>
+      <button class="btn" id="lyric-btn" type="button">가사 숨김</button>
+      <button class="btn" id="blackout-btn" type="button">암전(B)</button>
+    </div>
+
+    <div class="card">
+      <div class="row-top">
+        <button class="btn" id="autopan-btn" type="button" style="flex:1;">대기 중 · 연속 이동 시작(A)</button>
+        <span class="mono" id="pan-val">0.0%</span>
+      </div>
+      <input type="range" id="pan-slider" min="0" max="100" step="0.1" value="0" />
+
+      <div class="grid2">
+        <div>
+          <div class="row-top"><span>전체 곡 길이(♩=67)</span><span class="mono" id="dur-val">4:43</span></div>
+          <input type="range" id="dur-slider" min="180" max="380" step="1" value="283" />
+        </div>
+        <div>
+          <div class="row-top"><span>상단 어둡기</span><span class="mono" id="shade-val">56%</span></div>
+          <input type="range" id="shade-slider" min="15" max="90" step="1" value="56" />
+        </div>
+      </div>
+
+      <div class="grid2">
+        <div>
+          <div class="row-top"><span>가사 크기</span><span class="mono" id="font-val">100%</span></div>
+          <input type="range" id="font-slider" min="70" max="140" step="1" value="100" />
+        </div>
+        <div style="display:flex;align-items:flex-end;gap:6px;">
+          <button class="btn" id="badge-btn" type="button" style="flex:1;">코드/표시줄 숨김</button>
+          <button class="btn" id="fs-btn" type="button" style="flex:1;">전체화면</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="meta" style="color:#94a3b8;margin-bottom:8px;"><span>전체 18단계 빠른 이동</span></div>
+      <div class="list" id="step-list"></div>
+    </div>
+  </div>
+
+  <script>
+    const PEER_PREFIX = 'yeojeong-choir-room-';
+    const CHANNEL_NAME = 'yeojeong_choir_channel_v1';
+    const STORAGE_KEY = 'yeojeong_choir_sync_v1';
+
+    const STEPS = [
+      { id: 1,  part: '전주 (타이틀)',       time: '00:00~', line1: '여정',                       line2: '작사 · 작곡  손경민' },
+      { id: 2,  part: '1절-1 (여성 유니즌)', time: '00:20~', line1: '나의 눈가에 주름이 지고',     line2: '눈물이 많아졌습니다' },
+      { id: 3,  part: '1절-2 (여성 유니즌)', time: '00:40~', line1: '잠시 눈 감고 뜬 것 같은데',   line2: '어느새 여기 있습니다' },
+      { id: 4,  part: '1절-3 (남성 유니즌)', time: '01:00~', line1: '가슴 아픈 날도 많았었고',     line2: '기쁜 날도 있었습니다' },
+      { id: 5,  part: '1절-4 (남성 유니즌)', time: '01:13~', line1: '짧은 여정을 되돌아보니',       line2: '하나님의 은혜입니다' },
+      { id: 6,  part: '후렴1-1 (전체 합창)', time: '01:20~', line1: '지금까지 나의 여정은',         line2: '모두 하나님의 은혜라' },
+      { id: 7,  part: '후렴1-2 (전체 합창)', time: '01:38~', line1: '지금까지 나의 모든 여정',       line2: '인도하셨네' },
+      { id: 8,  part: '후렴1-3 (전체 합창)', time: '01:40~', line1: '나의 남은 모든 여정을 모두',   line2: '하나님께 맡기리라' },
+      { id: 9,  part: '후렴1-4 (전체 합창)', time: '02:00~', line1: '나의 모든 삶 마치는 날까지',   line2: '붙드시리' },
+      { id: 10, part: '간주 (피아노)',       time: '02:10~', line1: '',                           line2: '' },
+      { id: 11, part: '2절-1 (여성 유니즌)', time: '02:40~', line1: '가슴 아픈 날도 많았었고',     line2: '기쁜 날도 있었습니다' },
+      { id: 12, part: '2절-2 (여성 유니즌)', time: '02:55~', line1: '짧은 여정을 되돌아보니',       line2: '하나님의 은혜입니다' },
+      { id: 13, part: '후렴2-1 (전체 합창)', time: '03:11~', line1: '지금까지 나의 여정은',         line2: '모두 하나님의 은혜라' },
+      { id: 14, part: '후렴2-2 (전체 합창)', time: '03:20~', line1: '지금까지 나의 모든 여정',       line2: '인도하셨네' },
+      { id: 15, part: '후렴2-3 (전체 합창)', time: '03:34~', line1: '나의 남은 모든 여정을',         line2: '모두 하나님께 맡기리라' },
+      { id: 16, part: '후렴2-4 (전체 합창)', time: '03:45~', line1: '나의 모든 삶 마치는 날까지',   line2: '붙드시리' },
+      { id: 17, part: '엔딩 (여성 유니즌)',  time: '04:00~', line1: '나의 모든 삶',               line2: '마치는 날까지' },
+      { id: 18, part: '마무리 · 후주',       time: '04:20~', line1: '붙드시리',                   line2: '' }
+    ];
+
+    const bc = (typeof BroadcastChannel !== 'undefined') ? new BroadcastChannel(CHANNEL_NAME) : null;
+    let peer = null;
+    let conn = null;
+
+    const els = {
+      codeInput: document.getElementById('code-input'),
+      connBtn: document.getElementById('conn-btn'),
+      dot: document.getElementById('conn-dot'),
+      connText: document.getElementById('conn-text'),
+      curMeta: document.getElementById('cur-meta'),
+      curTime: document.getElementById('cur-time'),
+      curLyric: document.getElementById('cur-lyric'),
+      nextLyric: document.getElementById('next-lyric'),
+      nextBtn: document.getElementById('next-btn'),
+      prevBtn: document.getElementById('prev-btn'),
+      resetBtn: document.getElementById('reset-btn'),
+      lyricBtn: document.getElementById('lyric-btn'),
+      blackoutBtn: document.getElementById('blackout-btn'),
+      autopanBtn: document.getElementById('autopan-btn'),
+      panSlider: document.getElementById('pan-slider'),
+      panVal: document.getElementById('pan-val'),
+      durSlider: document.getElementById('dur-slider'),
+      durVal: document.getElementById('dur-val'),
+      shadeSlider: document.getElementById('shade-slider'),
+      shadeVal: document.getElementById('shade-val'),
+      fontSlider: document.getElementById('font-slider'),
+      fontVal: document.getElementById('font-val'),
+      badgeBtn: document.getElementById('badge-btn'),
+      fsBtn: document.getElementById('fs-btn'),
+      stepList: document.getElementById('step-list')
+    };
+
+    function fmtTime(sec) {
+      const s = Math.max(0, Math.round(sec));
+      return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+    }
+
+    function sendCmd(cmd, value) {
+      const payload = { type: 'REMOTE_CMD', ts: Date.now(), nonce: Math.random(), cmd, value };
+      if (conn && conn.open) {
+        try { conn.send(payload); } catch (_) {}
+      }
+      if (bc) {
+        try { bc.postMessage(payload); } catch (_) {}
+      }
+      try { localStorage.setItem(STORAGE_KEY + '_cmd', JSON.stringify(payload)); } catch (_) {}
+    }
+
+    function applyState(st, sourceLabel) {
+      if (sourceLabel) {
+        els.dot.className = 'dot ok';
+        els.connText.textContent = sourceLabel;
+      }
+      const step = STEPS[st.index] || STEPS[0];
+      els.curMeta.textContent = `${step.id} / ${STEPS.length} · ${step.part}`;
+      els.curTime.textContent = step.time;
+      els.curLyric.textContent = (step.line1 || step.line2)
+        ? `${step.line1}${step.line2 ? ' / ' + step.line2 : ''}`
+        : `(${step.part} - 가사 없음)`;
+
+      if (st.index >= STEPS.length - 1) {
+        els.nextLyric.textContent = '마지막 단계입니다 (터치 시 후주 가사 숨김)';
+      } else {
+        const nx = STEPS[st.index + 1];
+        els.nextLyric.textContent = '다음: ' + (nx.line1 ? `${nx.line1}${nx.line2 ? ' / ' + nx.line2 : ''}` : `(${nx.part})`);
+      }
+
+      els.lyricBtn.textContent = st.lyricsHidden ? '가사 표시' : '가사 숨김';
+      els.lyricBtn.classList.toggle('active', Boolean(st.lyricsHidden));
+      els.blackoutBtn.textContent = st.blackout ? '암전 해제' : '암전(B)';
+      els.blackoutBtn.classList.toggle('active', Boolean(st.blackout));
+      els.badgeBtn.textContent = st.showBadge ? '코드/표시줄 숨김' : '코드/표시줄 표시';
+
+      els.autopanBtn.textContent = st.autoPan
+        ? '연속 이동 중 · 일시정지(A)'
+        : (st.panPct <= 0.1 ? '대기 중 · 연속 이동 시작(A)' : '일시정지됨 · 계속 이동(A)');
+      els.autopanBtn.classList.toggle('active', Boolean(st.autoPan));
+
+      els.panSlider.value = Number(st.panPct || 0).toFixed(1);
+      els.panVal.textContent = `${Number(st.panPct || 0).toFixed(1)}%`;
+      els.durSlider.value = String(st.songDurationSec || 283);
+      els.durVal.textContent = fmtTime(st.songDurationSec || 283);
+      els.shadeSlider.value = String(Math.round((st.topShade || 0.56) * 100));
+      els.shadeVal.textContent = `${Math.round((st.topShade || 0.56) * 100)}%`;
+      els.fontSlider.value = String(st.fontPct || 100);
+      els.fontVal.textContent = `${st.fontPct || 100}%`;
+
+      els.stepList.querySelectorAll('.item').forEach((el, i) => {
+        el.classList.toggle('active', i === st.index);
+      });
+    }
+
+    function connectToStage(rawCode) {
+      const code = (rawCode || '').replace(/[^0-9A-Za-z]/g, '').toUpperCase();
+      if (!code) {
+        els.dot.className = 'dot wait';
+        els.connText.textContent = '4자리 연결 코드를 입력해 주세요';
+        return;
+      }
+      els.codeInput.value = code;
+      try { localStorage.setItem('yeojeong_last_room_code', code); } catch (_) {}
+
+      if (typeof Peer === 'undefined') {
+        els.dot.className = 'dot wait';
+        els.connText.textContent = 'PeerJS 로드 실패 · 같은 PC 브라우저로 연결 중';
+        return;
+      }
+
+      if (conn) { try { conn.close(); } catch (_) {} conn = null; }
+      if (peer) { try { peer.destroy(); } catch (_) {} peer = null; }
+
+      els.dot.className = 'dot wait';
+      els.connText.textContent = `코드 ${code} 에 연결 시도 중...`;
+
+      peer = new Peer({ debug: 0 });
+      peer.on('open', () => {
+        conn = peer.connect(PEER_PREFIX + code, { reliable: true });
+        conn.on('open', () => {
+          els.dot.className = 'dot ok';
+          els.connText.textContent = `원격 연결됨 (코드 ${code})`;
+          sendCmd('PING');
+        });
+        conn.on('data', (data) => {
+          if (data && data.type === 'STAGE_STATE') {
+            applyState(data.state, `원격 연결됨 (코드 ${code})`);
+          }
+        });
+        conn.on('close', () => {
+          els.dot.className = 'dot wait';
+          els.connText.textContent = '연결이 끊어졌습니다. 다시 연결을 눌러주세요.';
+        });
+        conn.on('error', () => {
+          els.dot.className = 'dot wait';
+          els.connText.textContent = '연결 오류: stage.html 코드와 네트워크를 확인하세요.';
+        });
+      });
+      peer.on('error', (err) => {
+        els.dot.className = 'dot wait';
+        els.connText.textContent = err && err.type === 'peer-unavailable'
+          ? `코드 ${code}인 stage.html 창을 찾을 수 없습니다.`
+          : '서버 연결에 실패했습니다. 네트워크를 확인하세요.';
+      });
+    }
+
+    function buildList() {
+      els.stepList.innerHTML = '';
+      STEPS.forEach((step, idx) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'item';
+        const txt = step.line1 ? `${step.line1}${step.line2 ? ' / ' + step.line2 : ''}` : `(${step.part})`;
+        b.innerHTML = `<span style="opacity:.6;width:22px;flex-shrink:0;">${step.id}.</span><span style="min-width:0;flex:1;"><span style="display:block;font-size:10px;color:#fcd34d;">${step.part} · ${step.time}</span><span style="display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${txt}</span></span>`;
+        b.addEventListener('click', () => sendCmd('GOTO', idx));
+        els.stepList.appendChild(b);
+      });
+    }
+
+    // Also listen to BroadcastChannel / localStorage for same-browser fallback
+    if (bc) {
+      bc.addEventListener('message', (e) => {
+        if (e.data && e.data.type === 'STAGE_STATE' && !(conn && conn.open)) {
+          applyState(e.data.state, '같은 브라우저 실시간 연결됨');
+        }
+      });
+    }
+    window.addEventListener('storage', (e) => {
+      if (e.key === STORAGE_KEY + '_state' && e.newValue && !(conn && conn.open)) {
+        try {
+          const msg = JSON.parse(e.newValue);
+          if (msg && msg.type === 'STAGE_STATE') applyState(msg.state, '같은 브라우저 실시간 연결됨');
+        } catch (_) {}
+      }
+    });
+
+    els.connBtn.addEventListener('click', () => connectToStage(els.codeInput.value));
+    els.codeInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') connectToStage(els.codeInput.value);
+    });
+
+    els.nextBtn.addEventListener('click', () => sendCmd('NEXT'));
+    els.prevBtn.addEventListener('click', () => sendCmd('PREV'));
+    els.resetBtn.addEventListener('click', () => sendCmd('RESET'));
+    els.lyricBtn.addEventListener('click', () => sendCmd('TOGGLE_LYRIC'));
+    els.blackoutBtn.addEventListener('click', () => sendCmd('TOGGLE_BLACKOUT'));
+    els.autopanBtn.addEventListener('click', () => sendCmd('TOGGLE_AUTOPAN'));
+    els.badgeBtn.addEventListener('click', () => sendCmd('TOGGLE_BADGE'));
+    els.fsBtn.addEventListener('click', () => sendCmd('FULLSCREEN'));
+
+    els.panSlider.addEventListener('input', (e) => sendCmd('SET_PAN', Number(e.target.value)));
+    els.durSlider.addEventListener('input', (e) => sendCmd('SET_DURATION', Number(e.target.value)));
+    els.shadeSlider.addEventListener('input', (e) => sendCmd('SET_SHADE', Number(e.target.value) / 100));
+    els.fontSlider.addEventListener('input', (e) => sendCmd('SET_FONT', Number(e.target.value)));
+
+    window.addEventListener('keydown', (e) => {
+      if (e.target && ['INPUT', 'TEXTAREA'].includes(e.target.tagName)) return;
+      if (e.code === 'Space' || e.key === 'ArrowRight' || e.key === 'PageDown') { e.preventDefault(); sendCmd('NEXT'); }
+      else if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); sendCmd('PREV'); }
+      else if (e.key.toLowerCase() === 'a') sendCmd('TOGGLE_AUTOPAN');
+      else if (e.key.toLowerCase() === 'h') sendCmd('TOGGLE_LYRIC');
+      else if (e.key.toLowerCase() === 'b') sendCmd('TOGGLE_BLACKOUT');
+      else if (e.key.toLowerCase() === 'f') sendCmd('FULLSCREEN');
+    });
+
+    buildList();
+    // Auto-connect if ?room=XXXX is passed or restore last code
+    const params = new URLSearchParams(window.location.search);
+    const urlRoom = params.get('room');
+    if (urlRoom) {
+      connectToStage(urlRoom);
+    } else {
+      try {
+        const last = localStorage.getItem('yeojeong_last_room_code');
+        if (last) els.codeInput.value = last;
+      } catch (_) {}
+      sendCmd('PING');
+    }
+  </script>
+</body>
+</html>
